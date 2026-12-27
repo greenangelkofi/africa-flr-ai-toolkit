@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Africa FLR Toolkit | Site screening</title>
+<style>
+:root{--ink:#18342a;--muted:#526257;--green:#17664b;--paper:#f4f1e8;--line:#d9ddd3;--white:#fff;--warn:#9a4421}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:#163e30;color:white;padding:2.5rem max(5vw,1rem)}header p{max-width:55rem;margin:.5rem 0;color:#d8eee4}h1{font-size:clamp(1.7rem,4vw,2.6rem);line-height:1.2;margin:0}h2{font-size:1.25rem;margin:0 0 .7rem}main{max-width:1200px;margin:auto;padding:1.5rem max(3vw,1rem)}section{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:1.4rem;margin-bottom:1rem}p{margin:.5rem 0}a{color:var(--green)}.actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1rem}button,.file-label{background:var(--green);color:white;font:inherit;font-weight:650;border:1px solid var(--green);padding:.65rem 1rem;border-radius:8px;cursor:pointer}.secondary{background:white;color:var(--green)}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d29e24;outline-offset:3px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:1rem 0}.metric{background:#eaf1e9;padding:1rem;border-radius:10px}.metric span{display:block;color:var(--muted);font-size:.85rem}.metric strong{font-size:1.6rem}.notify{color:var(--muted);margin:.8rem 0}.notice{border-left:4px solid #bb854c;background:#fff7ed;padding:.75rem 1rem}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:800px;font-size:.88rem}th,td{text-align:left;padding:.65rem;border-bottom:1px solid var(--line);vertical-align:top}th{background:#eaf1e9}td small{display:block;color:var(--muted)}.tag{font-weight:650;color:var(--warn)}.ok{color:var(--green)}li{margin:.25rem 0}code{font-size:.85em;overflow-wrap:anywhere}footer{font-size:.85rem;color:var(--muted);padding:.5rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header><h1>Africa Forest Landscape Restoration Toolkit</h1><p>Screen candidate restoration sites, identify evidence gaps and prepare an auditable research brief.</p></header>
+<main>
+<section>
+<h2>1. Load site observations</h2>
+<p>Import a CSV from your own research, or explore a fictional demonstration. All processing takes place in this browser; this page does not send records to a server.</p>
+<div class="actions"><button id="demo">Load fictional data</button><label for="file">Choose CSV <input id="file" type="file" accept=".csv,text/csv"></label><button id="template" class="secondary">Download CSV template</button></div>
+<p id="status" class="notify" role="status">No data loaded.</p>
+<details><summary>CSV format and rating scale</summary><p>Required headers:</p><p><code>site,country,area_ha,degradation,funding_gap,governance_gap,community_readiness,notes</code></p><ul><li>Area in hectares, greater than zero. Blank measurements are allowed and flagged.</li><li>Degradation, funding gap and governance gap: 0 = none, 5 = severe.</li><li>Community readiness: 0 = very low, 5 = very high. Assess through locally appropriate consultation and consent.</li><li>Use whole numbers from 0 to 5, or leave blank if not assessed. Avoid names, personal identifiers and precise sensitive locations.</li></ul></details>
+</section>
+<section>
+<h2>2. Evidence and implementation screening</h2>
+<div id="metrics" class="cards"></div>
+<div class="notice">Exploratory, unvalidated indicators — not restoration decisions. Scores do not account for biodiversity, tenure, local priorities, climate, or site-specific ecological feasibility. Interpret with communities and qualified specialists.</div>
+<div id="errors" role="alert"></div>
+<div class="table-wrap"><table><thead><tr><th>Site / country</th><th>Area (ha)</th><th>Degradation</th><th>Barrier index</th><th>Evidence coverage</th><th>Follow-up</th></tr></thead><tbody id="results"></tbody></table></div>
+<div class="actions"><button id="csv" disabled>Export screening CSV</button><button id="brief" class="secondary" disabled>Export research brief</button></div>
+</section>
+<section>
+<h2>How the tool works</h2>
+<p><strong>Barrier index:</strong> mean of funding gap, governance gap and (5 minus community readiness), on a 0–5 scale. Calculated only when all three are available. A higher value flags greater recorded implementation barriers; it is not a recommendation to abandon a site.</p>
+<p><strong>Evidence coverage:</strong> share of the five measurement fields (area and four ratings) with valid values. Missing observations are never replaced with zero.</p>
+<p><strong>AI-assisted workflow:</strong> the exported brief contains structured screening findings and prompts for human-reviewed follow-up. No AI model is called in this version. Before sharing a brief with any AI provider, remove confidential data and verify institutional permission.</p>
+</section>
+<footer>Version 0.1 · Research prototype · GPL-3.0 source license · Example observations are entirely fictional.</footer>
+</main>
+<script>
+"use strict";
+const HEADERS=["site","country","area_ha","degradation","funding_gap","governance_gap","community_readiness","notes"];
+const DEMO="site,country,area_ha,degradation,funding_gap,governance_gap,community_readiness,notes\nExample A,South Africa,85,4,3,2,4,Fictional pilot landscape\nExample B,Kenya,120,5,4,4,2,Fictional catchment\nExample C,Malawi,52,3,,3,3,Fictional site with missing funding assessment\nExample D,Tanzania,175,2,1,2,5,Fictional community initiative\n";
+function parseCSV(raw){
+ const text=raw.replace(/^\uFEFF/,"");let out=[],row=[],field="",quoted=false,closed=false;
+ function fieldEnd(){row.push(field);field="";closed=false}
+ function rowEnd(){fieldEnd();if(row.some(x=>x.trim()!==""))out.push(row);row=[]}
+ for(let i=0;i<text.length;i++){const c=text[i];
+  if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}
+  if(c==='"'&&!field&&!closed){quoted=true;continue}
+  if(c===","){fieldEnd();continue}
+  if(c==="\r"||c==="\n"){if(c==="\r"&&text[i+1]==="\n")i++;rowEnd();continue}
+  if(closed||c==='"')throw Error("Invalid CSV quoting. Enclose comma-containing text in double quotes.");
+  field+=c;
+ }
+ if(quoted)throw Error("Unclosed quoted CSV field.");
+ if(field||row.length||closed)rowEnd();
+ return out;
+}
+function analyze(raw){
+ const lines=parseCSV(raw);if(!lines.length)throw Error("The CSV is empty.");
+ const header=lines.shift().map(x=>x.trim().toLowerCase());if(new Set(header).size!==header.length)throw Error("Duplicate column names.");
+ if(HEADERS.some(x=>!header.includes(x)))throw Error("Missing columns: "+HEADERS.filter(x=>!header.includes(x)).join(", "));
+ const rows=[],errors=[],seen=new Set();
+ lines.forEach((line,i)=>{
+  const label="Record "+(i+1);
+  if(line.length!==header.length){errors.push(label+": wrong number of columns");return}
+  const d=Object.fromEntries(header.map((h,j)=>[h,line[j].trim()]));
+  if(!d.site||!d.country){errors.push(label+": site and country are required");return}
+  const key=(d.site+"|"+d.country).toLowerCase();if(seen.has(key)){errors.push(label+": duplicate site/country");return}seen.add(key);
+  const flags=[];
+  function number(k,isArea=false){
+   if(d[k]===""){flags.push(k+" missing");return null}
+   const val=Number(d[k]);
+   if(!/^\d+(?:\.\d+)?$/.test(d[k])||!Number.isFinite(val)||(isArea?val<=0:!Number.isInteger(val)||val<0||val>5)){flags.push(k+" invalid");return null}
+   return val;
+  }
+  const area=number("area_ha",true),degradation=number("degradation"),funding=number("funding_gap"),governance=number("governance_gap"),community=number("community_readiness");
+  const complete=[area,degradation,funding,governance,community].filter(v=>v!==null).length;
+  const barrier=[funding,governance,community].some(v=>v===null)?null:(funding+governance+5-community)/3;
+  if(funding!==null&&funding>=4)flags.push("Review financing constraints");
+  if(governance!==null&&governance>=4)flags.push("Review institutional constraints");
+  if(community!==null&&community<=2)flags.push("Discuss participation and readiness");
+  if(degradation!==null&&degradation>=4)flags.push("Assess ecological conditions");
+  rows.push({site:d.site,country:d.country,area,degradation,funding,governance,community,coverage:complete*20,barrier,flags,notes:d.notes});
+ });
+ return {rows,errors};
+}
+const display=v=>v===null?"Not assessed":typeof v==="number"?String(Math.round(v*100)/100):v;
+// Protect spreadsheet consumers from formula injection in text fields.
+function csvCell(v){let s=v===null?"":String(v);if(typeof v==="string"&&/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function exportCSV(rows){return ["site,country,area_ha,degradation,funding_gap,governance_gap,community_readiness,barrier_index,evidence_coverage_pct,follow_up,notes",...rows.map(r=>[r.site,r.country,r.area,r.degradation,r.funding,r.governance,r.community,r.barrier===null?null:Math.round(r.barrier*100)/100,r.coverage,r.flags.join("; "),r.notes].map(csvCell).join(","))].join("\r\n")}
+function researchBrief(rows,source){
+ return ["# Forest landscape restoration screening brief","Source: "+source,"Prototype results: indicators are unvalidated and are not prescriptions.","","## Site observations",...rows.map(r=>"- "+r.site+" ("+r.country+"): "+display(r.area)+" ha; degradation "+display(r.degradation)+"; funding gap "+display(r.funding)+"; governance gap "+display(r.governance)+"; community readiness "+display(r.community)+"; barrier index "+display(r.barrier)+" / 5; evidence coverage "+r.coverage+"%. Follow-up: "+(r.flags.join("; ")||"No automated flags")+". Notes: "+r.notes),"","## Human-reviewed research questions","- What field evidence would resolve the missing or invalid observations?","- Which barriers are independently supported by stakeholder consultations and policy evidence?","- Which locally appropriate restoration pathways should be assessed, and with whose consent?","- What assumptions and uncertainties need to be disclosed?","","Do not invent missing information. Validate all conclusions with local stakeholders and domain experts. Review privacy and consent before sharing."].join("\n");
+}
+if(typeof document!=="undefined"){
+ let current=[],source="";const $=id=>document.getElementById(id);
+ function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ function addText(parent,tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.appendChild(el);return el}
+ function render(result){
+  current=result.rows;const body=$("results");body.replaceChildren();$("errors").replaceChildren();$("metrics").replaceChildren();
+  if(result.errors.length){addText($("errors"),"p",result.errors.length+" record(s) excluded:", "tag");const ul=document.createElement("ul");result.errors.forEach(x=>addText(ul,"li",x));$("errors").appendChild(ul)}
+  let totalArea=current.reduce((sum,r)=>sum+(r.area??0),0),complete=current.filter(r=>r.coverage===100).length;
+  for(const [value,label] of [[current.length,"Valid site records"],[display(totalArea),"Recorded area (ha)"],[complete,"Complete evidence"],[current.length-complete,"Records needing review"]]){const card=document.createElement("div");card.className="metric";addText(card,"span",label);addText(card,"strong",value);$("metrics").appendChild(card)}
+  current.forEach(r=>{const tr=document.createElement("tr");let td=addText(tr,"td",r.site);addText(td,"small",r.country);addText(tr,"td",display(r.area));addText(tr,"td",display(r.degradation));addText(tr,"td",display(r.barrier));addText(tr,"td",r.coverage+"%",r.coverage===100?"ok":"tag");td=addText(tr,"td",r.flags.join("; ")||"No automated flags");if(r.notes)addText(td,"small",r.notes);body.appendChild(tr)});
+  $("csv").disabled=$("brief").disabled=!current.length;
+ }
+ function load(raw,kind){source=kind;try{const r=analyze(raw);render(r);$("status").textContent=kind+" • "+r.rows.length+" site records loaded."}catch(e){render({rows:[],errors:[e.message]});$("status").textContent="Unable to load this CSV."}}
+ $("demo").onclick=()=>load(DEMO,"Fictional example data");
+ $("template").onclick=()=>download("flr-template.csv",HEADERS.join(",")+"\n","text/csv");
+ $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>2*1024*1024){render({rows:[],errors:["Choose a CSV smaller than 2 MB."]});$("status").textContent="File too large.";return}try{load(await f.text(),"User-provided observations")}catch{render({rows:[],errors:["Could not read selected file."]});}};
+ $("csv").onclick=()=>download("flr-screening.csv",exportCSV(current),"text/csv");
+ $("brief").onclick=()=>download("flr-research-brief.md",researchBrief(current,source),"text/markdown");
+}
+</script>
+</body></html>
